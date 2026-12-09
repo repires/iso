@@ -2,6 +2,11 @@ name: zz test Anaconda LTS ISO (fork test only)
 on:
   push:
     branches: [test/anaconda-lts-e2e]
+permissions:
+  contents: write
+  packages: read
+  id-token: write
+
 jobs:
   build-iso-lts:
     uses: ./.github/workflows/reusable-build-iso-anaconda.yml
