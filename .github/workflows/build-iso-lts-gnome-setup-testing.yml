@@ -23,6 +23,9 @@ on:
         description: 'Upload the ISO to the Cloudflare R2 testing bucket'
         type: boolean
         default: true
+  push:
+    branches:
+      - test/pr84-iso-e2e
   schedule:
     - cron: '47 7 * * 1'  # Every Monday at 07:47 UTC
   pull_request:
@@ -148,10 +151,12 @@ jobs:
           path: ${{ env.WORK }}/evidence
 
       - name: Upload ISO artifact
-        if: github.event_name == 'workflow_dispatch' && inputs.upload_artifacts
+        if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.upload_artifacts)
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7
         with:
           name: iso-${{ github.run_id }}-lts-gnome-setup-amd64
+          compression-level: 0
+          retention-days: 5
           if-no-files-found: error
           path: ${{ env.WORK }}/output
 
