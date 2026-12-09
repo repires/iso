@@ -192,6 +192,9 @@ deployments=("${mnt}"/root/ostree/deploy/*/deploy/*.0)
 d="${deployments[0]}"
 cat "$d/etc/fstab" >"${EVIDENCE}/fstab.txt" 2>/dev/null || true
 printf '%s\n' "machine-id: '$(cat "$d/etc/machine-id" 2>/dev/null)'" >>"${EVIDENCE}/fstab.txt"
+# TEST-ONLY (repires e2e): bluefin:lts images since at least lts.20261203 ship a
+# random /etc/machine-id; empty it so the installer test can proceed.
+if [[ -s "$d/etc/machine-id" ]]; then echo "TEST: emptying baked machine-id"; : >"$d/etc/machine-id"; fi
 if [[ "${LTS_RAW_DEBUG_SSHD:-0}" == 1 ]]; then
     # LTS disables sshd (build_scripts/40-services.sh); debugging only.
     install -d "$d/etc/systemd/system/multi-user.target.wants"
