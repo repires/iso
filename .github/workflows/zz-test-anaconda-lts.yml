@@ -1,0 +1,13 @@
+name: zz test Anaconda LTS ISO (fork test only)
+on:
+  push:
+    branches: [test/anaconda-lts-e2e]
+jobs:
+  build-iso-lts:
+    uses: ./.github/workflows/reusable-build-iso-anaconda.yml
+    secrets: inherit
+    with:
+      image_version: lts
+      image_tag: lts
+      upload_artifacts: true
+      upload_r2: false
