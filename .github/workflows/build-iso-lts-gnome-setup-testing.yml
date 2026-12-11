@@ -25,7 +25,7 @@ on:
         default: true
   push:
     branches:
-      - test/pr84-allfixes
+      - test/pr84-allfixes2
   schedule:
     - cron: '47 7 * * 1'  # Every Monday at 07:47 UTC
   pull_request:
