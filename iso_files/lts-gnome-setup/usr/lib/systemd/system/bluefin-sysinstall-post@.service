@@ -13,4 +13,9 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 ExecStart=/usr/libexec/bluefin-sysinstall-post %f
-TimeoutStartSec=30min
+# Most of the run copies the live medium's system Flatpaks (5657 MiB in the
+# 2026-12 ISO) out of the squashfs and relabels them, so its length scales with
+# the medium and CPU. A timeout fails the install after the disk is written and
+# leaves the root with an empty LUKS key. Keep a ceiling for a hung run, with
+# room for slow media.
+TimeoutStartSec=3h
