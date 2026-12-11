@@ -437,6 +437,17 @@ umount -R "${work}/mnt/root"
 [[ "${luks}" == 0 ]] || cryptsetup close "${mapper}"
 
 if [[ -n "${loader}" && -d /sys/firmware/efi/efivars && "${BLUEFIN_INSTALLER_NO_EFIVARS:-0}" != 1 ]]; then
+    # A reinstall would otherwise add a second "Bluefin LTS" entry next to the
+    # one an earlier install made. Drop the entries with this label that point
+    # at the new ESP or at a GPT partition that no longer exists (the ESP the
+    # copy just replaced); entries for other disks that are present stay.
+    esp_partuuid="$(lsblk -rno PARTUUID "${esp}")"
+    while read -r num guid; do
+        if [[ "${guid,,}" == "${esp_partuuid,,}" ]] || ! blkid -t PARTUUID="${guid,,}" >/dev/null 2>&1; then
+            efibootmgr --quiet --delete-bootnum --bootnum "${num}" \
+                && log "removed firmware boot entry Boot${num} (${EFI_LABEL}, partition ${guid})"
+        fi
+    done < <(efibootmgr -v 2>/dev/null | sed -nE "s/^Boot([0-9A-Fa-f]{4})\*?[[:space:]]+${EFI_LABEL}[[:space:]]+HD\([0-9]+,GPT,([0-9A-Fa-f-]+),.*/\1 \2/p")
     efibootmgr --create --disk "${target}" --part "$(lsblk -rno PARTN "${esp}")" --label "${EFI_LABEL}" \
         --loader "$(tr / '\\' <<<"${loader}")" >/dev/null
     log "firmware boot entry: ${EFI_LABEL} -> ${loader}"
