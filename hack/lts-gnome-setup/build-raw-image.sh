@@ -192,6 +192,14 @@ deployments=("${mnt}"/root/ostree/deploy/*/deploy/*.0)
 d="${deployments[0]}"
 cat "$d/etc/fstab" >"${EVIDENCE}/fstab.txt" 2>/dev/null || true
 printf '%s\n' "machine-id: '$(cat "$d/etc/machine-id" 2>/dev/null)'" >>"${EVIDENCE}/fstab.txt"
+# The installed system must generate its own machine ID on first boot, and
+# bluefin-sysinstall-post refuses a payload that carries one. Images that
+# ship a filled /etc/machine-id (ublue-os/bluefin-lts#2341) would otherwise
+# fail every install, so empty it here, in the deployment's /etc.
+if [[ -s "$d/etc/machine-id" ]]; then
+    echo "WARNING: ${IMAGE} ships /etc/machine-id '$(cat "$d/etc/machine-id")'; emptying it in the payload"
+    : >"$d/etc/machine-id"
+fi
 if [[ "${LTS_RAW_DEBUG_SSHD:-0}" == 1 ]]; then
     # LTS disables sshd (build_scripts/40-services.sh); debugging only.
     install -d "$d/etc/systemd/system/multi-user.target.wants"

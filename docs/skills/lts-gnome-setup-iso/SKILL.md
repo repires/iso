@@ -31,6 +31,7 @@ for f in hack/lts-gnome-setup/*.sh tests/lts-gnome-setup/*.sh; do bash -n "$f"; 
 - `medium.py` owns the GPT layout of disk.raw: BIOS-BOOT on x86_64 only, ESP 512 MiB, ext4 `/boot` 1 GiB (GRUB cannot unlock systemd-repart's LUKS2, so `/boot` stays outside), xfs root.
 - xfs cannot shrink, so `build-raw-image.sh` (root) installs twice: a measuring pass, then a root of `medium.py root-size USED` (used + max(10 %, 1 GiB), 1 MiB aligned). mkfs runs inside the image so xfsprogs matches the installed system.
 - The payload keeps bootc's boot configuration as installed: no live entry, no grubenv default, shim's fallback stays. It is only booted after the copy.
+- `/etc/machine-id` must be empty in the payload's deployment and in the live rootfs. systemd-repart seeds the partition table, partition and LUKS UUIDs from the live machine ID, so a filled one gives every install the same IDs. `build-raw-image.sh` and the titanoboa hook empty it, for images that ship one (ublue-os/bluefin-lts#2341).
 
 ## Installer build (side-built tools)
 

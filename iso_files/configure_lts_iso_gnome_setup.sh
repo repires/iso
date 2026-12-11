@@ -153,3 +153,11 @@ else
     echo "no system Flatpaks baked (FLATPAKS_FILE=NONE)"
 fi
 ls -ls /usr/share/bluefin-installer/
+
+# The live session's machine ID seeds systemd-repart's partition table,
+# partition and LUKS UUIDs (--seed defaults to the machine ID). An image that
+# ships a filled /etc/machine-id (ublue-os/bluefin-lts#2341) gives every
+# install from this ISO the same disk GUID, partition UUIDs and LUKS UUID.
+# Ship it empty, so each live boot gets its own ID.
+: >/etc/machine-id
+test ! -s /etc/machine-id
