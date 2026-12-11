@@ -1,0 +1,30 @@
+Remove the empty, root-only etc/resolv.conf before the rootfs is squashed.
+
+titanoboa @840217d97bd0bc9a52466508c54d8dda5c5ba2fd runs every rootfs step
+with `podman run --rootfs work/rootfs`. When the image has no
+/etc/resolv.conf (centos-bootc:stream10 and bluefin:lts have none), podman
+creates an empty file mode 0700 as the target of its resolv.conf bind mount
+and leaves it in the rootfs (checked on ubuntu-24.04: `-rwx------ 0 root
+r/etc/resolv.conf` after one `podman run --rootfs`). It ends up in the live
+squashfs, where NetworkManager writes its servers into it but only root can
+read it: systemd-resolved logs "Failed to open /etc/resolv.conf: Permission
+denied" and name lookups as liveuser fail. Removing the placeholder gives the
+live session the image's own state. Applied by
+hack/lts-gnome-setup/build-iso.sh after 0001-0004; titanoboa upstream is not
+modified (its main no longer builds the rootfs this way).
+
+diff --git a/Justfile b/Justfile
+index 28584f9..ab00491 100644
+--- a/Justfile
++++ b/Justfile
+@@ -277,6 +277,10 @@ rootfs-selinux-fix image=default_image:
+     set -euo pipefail
+     CMD='set -xeuo pipefail
+     cd /app/{{ rootfs }}
++    # podman run --rootfs leaves an empty, root-only (0700) etc/resolv.conf
++    # behind as its bind-mount target; NetworkManager in the live session
++    # then cannot replace it and unprivileged lookups fail.
++    if [[ -f etc/resolv.conf && ! -L etc/resolv.conf && ! -s etc/resolv.conf ]]; then rm -f etc/resolv.conf; fi
+     setfiles -F -r . /etc/selinux/targeted/contexts/files/file_contexts .
+     chcon --user=system_u --recursive .'
+     {{ PODMAN }} run --rm -it \

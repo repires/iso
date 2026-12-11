@@ -59,6 +59,8 @@
 #   0004  literal `linux /boot/vmlinuz` and `initrd /boot/initramfs.img` in
 #         src/grub.cfg.tmpl instead of ($root)/...: Ventoy's normal mode
 #         drops initrd paths containing '$' and then never adds its hook.
+#   0005  remove the empty 0700 etc/resolv.conf that `podman run --rootfs`
+#         leaves as its bind-mount target, which broke DNS for liveuser.
 #   `set lists` is added with sed, only for just >= 1.55 (as the workflow/QA
 #   did; it depends on the builder's just, not on titanoboa).
 # The last step reads grub.cfg and the El Torito report back from the ISO
