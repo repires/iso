@@ -1,0 +1,15 @@
+name: zz podman rootfs resolv.conf probe (fork test only)
+on:
+  push:
+    branches: [test/podman-resolv-probe]
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          set -x
+          podman --version
+          mkdir -p r && sudo podman export $(sudo podman create quay.io/centos-bootc/centos-bootc:stream10) | sudo tar -x -C r
+          sudo ls -la r/etc/resolv.conf || echo "image has no /etc/resolv.conf"
+          sudo podman run --rm --privileged --security-opt label=type:unconfined_t --tmpfs /tmp:rw --tmpfs /run:rw --rootfs "$PWD/r" /usr/bin/bash -c 'ls -la /etc/resolv.conf; mount | grep resolv'
+          sudo stat -c '%A %s %U %n' r/etc/resolv.conf
