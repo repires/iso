@@ -24,8 +24,11 @@
 #                             sysinstall's dry run, gnome-setup's "too small")
 #                             refuses a disk that cannot hold it
 #
-# The BIOS boot partition is skipped (UEFI-only target). ESP and /boot keep
-# their size; the root takes the rest of the disk (at least its own size plus
+# The BIOS boot partition (x86_64 payloads) is kept, first and at its own
+# size, so the target has the payload's partition numbers and a place for
+# GRUB's BIOS core image; bluefin-sysinstall-post reinstalls GRUB's BIOS stage
+# after it gives /boot a new UUID. ESP and /boot keep their size; the root
+# takes the rest of the disk (at least its own size plus
 # BLUEFIN_INSTALLER_ROOT_EXTRA_BYTES) and bluefin-sysinstall-post grows the xfs
 # inside it.
 set -euo pipefail
@@ -49,7 +52,6 @@ tpm2 = sys.argv[3] == "1"
 extra = int(sys.argv[5])
 table = json.loads(sys.argv[4])["partitiontable"]
 sector = table.get("sectorsize", 512)
-BIOS = "21686148-6449-6e6f-744e-656564454649"
 ROOTS = {
     "4f68bce3-e8cd-4db1-96e7-fbcaf984b709",  # root x86-64
     "b921b045-1df0-41c3-af44-4c6f280d3fae",  # root arm64
@@ -59,8 +61,6 @@ if len(roots) != 1:
     sys.exit(f"expected exactly one root partition on the payload, found {len(roots)}")
 for index, part in enumerate(table["partitions"], start=1):
     ptype = part["type"].lower()
-    if ptype == BIOS:
-        continue
     lines = ["[Partition]", f"Type={ptype}", f"CopyBlocks={part['node']}"]
     if part.get("name"):
         lines.append(f"Label={part['name']}")
