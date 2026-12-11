@@ -1,7 +1,7 @@
 name: zz test Anaconda LTS ISO (fork test only)
 on:
   push:
-    branches: [test/anaconda-lts-e2e]
+    branches: [test/anaconda-lts-e2e, test/anaconda-lts-allfixes]
 permissions:
   contents: write
   packages: read
