@@ -199,6 +199,12 @@ leg() { # $1: enc|plain  $2: definitions dir
          BLUEFIN_INSTALLER_LOG=/e/post-${name}.log /installer/bluefin-sysinstall-post ${tl}"
     udevadm settle
     lsblk -o NAME,SIZE,TYPE,FSTYPE,PARTLABEL,UUID "${tl}" | tee "${E}/target-${name}-lsblk-after-post.txt"
+    if grep -qi 21686148-6449-6e6f-744e-656564454649 "${E}/target-${name}-sfdisk.txt"; then
+        # bluefin-sysinstall-post reinstalls GRUB's BIOS stage; repart left the MBR boot code zeroed.
+        [[ "$(dd if="${tl}" bs=440 count=1 status=none | tr -d '\0' | wc -c)" -gt 0 ]] \
+            || { echo "FAIL: no GRUB boot code in the MBR of the ${name} target" >&2; exit 1; }
+        echo "GRUB BIOS boot code present in the MBR" | tee "${E}/target-${name}-mbr.txt"
+    fi
 
     step "5.${name}: verify"
     lts "$(cat <<EOF

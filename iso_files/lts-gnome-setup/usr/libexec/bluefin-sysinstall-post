@@ -33,6 +33,9 @@
 #   * copies the live medium's system Flatpaks (/var/lib/flatpak, baked by
 #     titanoboa) into the target's /var, as the production ISO's kickstart
 #     does;
+#   * reinstalls GRUB's BIOS stage (MBR boot code and core image in the BIOS
+#     boot partition) for the new /boot UUID, so the disk also boots on
+#     legacy BIOS machines (x86_64 payloads, which have that partition);
 #   * adds a firmware boot entry for shim (skipped without efivars).
 #
 # Usage: bluefin-sysinstall-post TARGET (whole disk, e.g. /dev/vdb)
@@ -59,6 +62,9 @@ log() { printf '==> %s\n' "$*"; }
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 ESP_TYPE=c12a7328-f81f-11d2-ba4b-00a0c93ec93b
+BIOS_BOOT_TYPE=21686148-6449-6e6f-744e-656564454649
+efi=0
+[[ -d /sys/firmware/efi/efivars && "${BLUEFIN_INSTALLER_NO_EFIVARS:-0}" != 1 ]] && efi=1
 [[ -b "${target}" ]] || fail "${target} is not a block device"
 target="$(realpath "${target}")"
 
@@ -71,11 +77,12 @@ src_disk="$(realpath "${src_disk}")"
 [[ "$(cat "/sys/class/block/${target##*/}/ro")" == 0 ]] || fail "${target} is read-only (the boot medium?)"
 
 udevadm settle
-esp="" boot="" root_part="" luks=0
+esp="" boot="" root_part="" luks=0 bios_boot=""
 while read -r part; do
     ptype="$(lsblk -rno PARTTYPE "${part}" | tr '[:upper:]' '[:lower:]')"
     fstype="$(blkid -p -s TYPE -o value "${part}" || true)"
     if [[ "${ptype}" == "${ESP_TYPE}" ]]; then esp="${part}"
+    elif [[ "${ptype}" == "${BIOS_BOOT_TYPE}" ]]; then bios_boot="${part}"
     elif [[ "${fstype}" == crypto_LUKS ]]; then root_part="${part}" luks=1
     elif [[ "${fstype}" == xfs ]]; then root_part="${part}"
     elif [[ "${fstype}" == ext4 ]]; then boot="${part}"
@@ -83,7 +90,9 @@ while read -r part; do
 done < <(lsblk -rnpo NAME,TYPE "${target}" | awk '$2 == "part" { print $1 }')
 [[ -n "${esp}" && -n "${boot}" && -n "${root_part}" ]] \
     || fail "expected an ESP, an ext4 /boot and a LUKS2 or xfs root on ${target} (esp=${esp:-none} boot=${boot:-none} root=${root_part:-none})"
-log "Target ESP=${esp} boot=${boot} root=${root_part} (medium ${src_disk})"
+log "Target ESP=${esp} boot=${boot} root=${root_part} BIOS boot=${bios_boot:-none} (medium ${src_disk})"
+[[ "${efi}" == 1 || -n "${bios_boot}" ]] \
+    || fail "this machine boots without UEFI and ${target} has no BIOS boot partition to boot from"
 
 work="$(mktemp -d /run/bluefin-install.XXXXXX)"
 mapper="bluefin-install-root-$$"
@@ -264,6 +273,29 @@ origin_label="$(getfattr --absolute-names --only-values -n security.selinux "${o
 mv -f "${tmp_origin}" "${origin}"
 log "origin ${origin##*/}: ${old_ref} -> ${new_ref}"
 
+# --- GRUB's BIOS stage, as bootupd installs it (x86_64 payloads). ----------
+# The payload's BIOS boot partition was copied, but its core image looks for
+# the payload's /boot, whose UUID changed above, and systemd-repart wrote a new
+# protective MBR without GRUB's boot code. Reinstall both the way bootupd does
+# for the BIOS component (coreos/bootupd src/bios.rs: grub2-install --target
+# i386-pc --boot-directory /boot --modules "mdraid1x part_gpt" DEVICE), with the
+# copied deployment's GRUB modules: the live image and the payload are the same
+# image, so grub2-install and the modules match the copied /boot/grub2. On a
+# machine that booted with UEFI a failure here only costs BIOS boot, so it is
+# logged; on a BIOS machine it is fatal (the disk would not boot).
+if [[ -n "${bios_boot}" ]]; then
+    grub_modules="${deployments[0]}/usr/lib/grub/i386-pc"
+    [[ -d "${grub_modules}" ]] || grub_modules=/usr/lib/grub/i386-pc
+    if grub2-install --target=i386-pc --boot-directory="${bootdir}" --directory="${grub_modules}" \
+        --modules="mdraid1x part_gpt" "${target}"; then
+        log "GRUB BIOS stage installed on ${target} (core image in ${bios_boot})"
+    elif [[ "${efi}" == 1 ]]; then
+        log "WARNING: grub2-install for BIOS failed on ${target}; the disk boots with UEFI only"
+    else
+        fail "grub2-install for BIOS failed on ${target}"
+    fi
+fi
+
 # LTS: grow xfs (online; xfs cannot be grown offline). utah:433 used btrfs.
 xfs_growfs "${work}/mnt/root" >/dev/null
 log "root filesystem grown: $(df -h --output=size "${work}/mnt/root" | tail -1 | tr -d ' ')"
@@ -436,7 +468,7 @@ umount -R "${work}/mnt/boot"
 umount -R "${work}/mnt/root"
 [[ "${luks}" == 0 ]] || cryptsetup close "${mapper}"
 
-if [[ -n "${loader}" && -d /sys/firmware/efi/efivars && "${BLUEFIN_INSTALLER_NO_EFIVARS:-0}" != 1 ]]; then
+if [[ -n "${loader}" && "${efi}" == 1 ]]; then
     # A reinstall would otherwise add a second "Bluefin LTS" entry next to the
     # one an earlier install made. Drop the entries with this label that point
     # at the new ESP or at a GPT partition that no longer exists (the ESP the
@@ -451,5 +483,7 @@ if [[ -n "${loader}" && -d /sys/firmware/efi/efivars && "${BLUEFIN_INSTALLER_NO_
     efibootmgr --create --disk "${target}" --part "$(lsblk -rno PARTN "${esp}")" --label "${EFI_LABEL}" \
         --loader "$(tr / '\\' <<<"${loader}")" >/dev/null
     log "firmware boot entry: ${EFI_LABEL} -> ${loader}"
+elif [[ "${efi}" == 0 ]]; then
+    log "no EFI variables (booted without UEFI): no firmware boot entry added"
 fi
 log "Bluefin LTS post-install for ${target} finished in $(( $(date +%s) - start ))s"
